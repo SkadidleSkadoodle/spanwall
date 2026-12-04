@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -227,13 +228,11 @@ func (h *host) findDesktop() error {
 		return nil
 	}
 	var worker uintptr
-	cb := syscall.NewCallback(func(w, _ uintptr) uintptr {
+	enumWindows(func(w uintptr) {
 		if d, _, _ := pFindWindowExW.Call(w, 0, str("SHELLDLL_DefView"), 0); d != 0 {
 			worker, _, _ = pFindWindowExW.Call(0, w, str("WorkerW"), 0)
 		}
-		return 1
 	})
-	pEnumWindows.Call(cb, 0)
 	if worker == 0 {
 		return fmt.Errorf("no desktop layer found")
 	}
@@ -463,17 +462,17 @@ func coverage() (mons []rect, covered [][4]int32, why []string) {
 		}
 	} else {
 		self := uint32(os.Getpid())
-		ecb := syscall.NewCallback(func(w, _ uintptr) uintptr {
+		enumWindows(func(w uintptr) {
 			if v, _, _ := pIsWindowVisible.Call(w); v == 0 {
-				return 1
+				return
 			}
 			if ic, _, _ := pIsIconic.Call(w); ic != 0 {
-				return 1
+				return
 			}
 			var pid uint32
 			pGetWindowThreadProcessId.Call(w, uintptr(unsafe.Pointer(&pid)))
 			if pid == self {
-				return 1
+				return
 			}
 			r := winRect(w)
 			best, frac := -1, 0.0
@@ -490,16 +489,16 @@ func coverage() (mons []rect, covered [][4]int32, why []string) {
 				}
 			}
 			if best < 0 || frac < 0.9 {
-				return 1
+				return
 			}
 			var cloaked uint32
 			pDwmGetWindowAttribute.Call(w, 14, uintptr(unsafe.Pointer(&cloaked)), 4) // DWMWA_CLOAKED: other desktop, suspended app
 			if cloaked != 0 {
-				return 1
+				return
 			}
 			ex, _, _ := pGetWindowLongPtrW.Call(w, gwlExStyle)
 			if ex&(wsExToolWindow|wsExTransparent) != 0 {
-				return 1
+				return
 			}
 			if ex&wsExLayered != 0 { // see-through overlays don't hide the desktop
 				var key uint32
@@ -507,18 +506,16 @@ func coverage() (mons []rect, covered [][4]int32, why []string) {
 				var flags uint32
 				if ok, _, _ := pGetLayeredWindowAttribute.Call(w, uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&alpha)), uintptr(unsafe.Pointer(&flags))); ok != 0 {
 					if flags&1 != 0 || (flags&2 != 0 && alpha < 250) { // LWA_COLORKEY or translucent
-						return 1
+						return
 					}
 				}
 			}
 			if shellClasses[className(w)] {
-				return 1
+				return
 			}
 			cov[best] = true
 			reason[best] = fmt.Sprintf("%s %.0f%%", className(w), frac*100) // window titles stay out of the log
-			return 1
 		})
-		pEnumWindows.Call(ecb, 0)
 	}
 	for i, m := range mons {
 		if cov[i] {
@@ -540,9 +537,34 @@ func MonitorRects() [][4]int {
 	return out
 }
 
+// syscall.NewCallback slots are never freed and a process gets at most 2000,
+// so each enumerator has one callback for the life of the process and the
+// per-call work goes through a package variable. A fresh closure per call
+// (the host enumerates every second) crashed the host after ~16 minutes with
+// "too many callback functions".
+var (
+	enumWinMu sync.Mutex
+	enumWinFn func(w uintptr)
+	enumWinCB = syscall.NewCallback(func(w, _ uintptr) uintptr { enumWinFn(w); return 1 })
+	enumMonMu sync.Mutex
+	enumMonFn func(hm uintptr)
+	enumMonCB = syscall.NewCallback(func(hm, _, _, _ uintptr) uintptr { enumMonFn(hm); return 1 })
+)
+
+// enumWindows calls f for every top-level window.
+func enumWindows(f func(w uintptr)) {
+	enumWinMu.Lock()
+	defer enumWinMu.Unlock()
+	enumWinFn = f
+	pEnumWindows.Call(enumWinCB, 0)
+	enumWinFn = nil
+}
+
 func enumMonitors() ([]rect, error) {
+	enumMonMu.Lock()
+	defer enumMonMu.Unlock()
 	var mons []rect
-	cb := syscall.NewCallback(func(hm, _, _, _ uintptr) uintptr {
+	enumMonFn = func(hm uintptr) {
 		var mi struct {
 			Size      uint32
 			Mon, Work rect
@@ -551,8 +573,8 @@ func enumMonitors() ([]rect, error) {
 		mi.Size = uint32(unsafe.Sizeof(mi))
 		pGetMonitorInfoW.Call(hm, uintptr(unsafe.Pointer(&mi)))
 		mons = append(mons, mi.Mon)
-		return 1
-	})
-	pEnumDisplayMonitors.Call(0, 0, cb, 0)
+	}
+	pEnumDisplayMonitors.Call(0, 0, enumMonCB, 0)
+	enumMonFn = nil
 	return mons, nil
 }
