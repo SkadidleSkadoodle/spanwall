@@ -77,7 +77,7 @@ async function loadLayout(keepEdits = false) {
   const lay = await api("/api/layout?name=" + encodeURIComponent(S.view));
   const sel = $("#layoutSelect");
   const names = [...new Set([...lay.saved, S.view])];
-  sel.innerHTML = names.map((n) => `<option ${n === S.view ? "selected" : ""}>${esc(n)}</option>`).join("") + liveOption();
+  sel.innerHTML = names.map((n) => `<option ${n === S.view ? "selected" : ""}>${esc(n)}</option>`).join("");
   const saved = {};
   let right = 0;
   for (const m of lay.monitors) if (m.placed) right = Math.max(right, m.xMM + m.widthMM);
@@ -102,7 +102,10 @@ const W = (d) => d.widthMM * sc(d.id);   // apparent size (photo calibration may
 const Hh = (d) => d.heightMM * sc(d.id);
 
 function isDirty() {
-  if (frameDirty()) return true;
+  return frameDirty() || monitorsDirty();
+}
+
+function monitorsDirty() {
   if (!Object.keys(S.cur).length) return false;
   for (const d of S.displays) {
     const a = S.cur[d.id], b = S.saved[d.id];
@@ -388,7 +391,6 @@ function initCanvas() {
       svg.setPointerCapture(e.pointerId);
       return;
     }
-    if (LV.on) return; // the monitors stay put while framing a live scene
     const g = e.target.closest(".mon");
     if (!g) { S.sel = null; render(); return; }
     const id = g.dataset.id;
@@ -663,14 +665,16 @@ const quadPts = (q) => [0, 2, 4, 6].map((i) => `${q[i]},${q[i + 1]}`).join(" ");
 function initToolbar() {
   $("#layoutSelect").addEventListener("change", async (e) => {
     const v = e.target.value;
-    if (v === LIVE_VALUE) { liveEnter(); return; }
-    if (LV.on) {
-      if (frameDirty() && !confirm("Discard unsaved changes to the framing?")) { e.target.value = LIVE_VALUE; return; }
-      liveLeave(); if (v === S.view) return; e.target.value = v;
-    }
     if (isDirty() && !confirm("Discard unsaved changes?")) { e.target.value = S.view; return; }
-    S.view = e.target.value; S.cur = {};
+    if (LV.on) {
+      // the animation always runs on the active layout, so picking one here makes it active
+      try { await api("/api/layout/action", { action: "activate", name: v }); } catch (err) { fail(err); e.target.value = S.view; return; }
+      liveForgetFrames();
+      toast(`The animation uses layout ${v} now`);
+    }
+    S.view = v; S.cur = {};
     await loadLayout();
+    if (LV.on) { await loadStatus(); liveRefresh(); }
   });
   $("#chkWallpaper").addEventListener("change", render);
   $("#btnIdentify").addEventListener("click", () => api("/api/identify", { toggle: true })
@@ -696,6 +700,14 @@ function initToolbar() {
     fit(); render(); calibrateSoon();
   });
   $("#btnMoveImg").addEventListener("click", () => {
+    if (LV.on) { // live: drag the scene, or (off) the monitors
+      S.moveImg = !S.moveImg;
+      $("#btnMoveImg").classList.toggle("on", S.moveImg);
+      $("#canvas").classList.toggle("moving-img", S.moveImg);
+      toast(S.moveImg ? "Dragging moves the scene" : "Dragging moves the monitors; Save keeps the layout");
+      render();
+      return;
+    }
     if (!$("#chkWallpaper").checked || !wallpaperPath()) { toast("Show a wallpaper first (Library: Show in editor, or apply one)", true); return; }
     S.moveImg = !S.moveImg;
     $("#btnMoveImg").classList.toggle("on", S.moveImg);
@@ -720,7 +732,12 @@ function initToolbar() {
   $("#btnSave").addEventListener("click", () => save().then(() => toast("Layout saved")).catch(fail));
   $("#btnApply").addEventListener("click", async () => {
     try {
-      if (LV.on) { await save(); toast("Saved: the animation uses this framing now"); return; }
+      if (LV.on) {
+        await save();
+        if (LV.st && !LV.st.enabled) await liveSet({ enabled: true }, "Showing on the desktop"); // a previewed scene
+        else toast("Saved: the animation uses this now");
+        return;
+      }
       await save();
       if (S.view !== S.status.activeLayout) await api("/api/layout/action", { action: "activate", name: S.view });
       const la = S.status.lastApplied;
@@ -728,10 +745,10 @@ function initToolbar() {
       if (!images) { toast("Saved. Pick a wallpaper in the Library to apply."); return; }
       const t0 = performance.now();
       const res = await api("/api/apply", { images, mode: S.img ? "span" : la.mode, layout: S.view });
-      S.calibrating = false; S.img = null;
+      S.calibrating = false; S.img = null; LV.preview = null;
       $("#btnCalibrate").classList.remove("on");
       toast(`Applied in ${Math.round(performance.now() - t0)} ms` + (res.notes && res.notes.length ? " · " + res.notes[res.notes.length - 1] : ""));
-      await refresh();
+      await refresh(); await liveChanged();
     } catch (e) { fail(e); }
   });
 }
@@ -758,7 +775,7 @@ async function save() {
     else await api("/api/framing", Object.assign({ image: f.img, group: f.ids ? f.ids.join(",") : "" }, frameVals(f)));
     S.framesSaved[k] = frameVals(f);
   }
-  if (LV.on) { render(); return; } // framing a live scene: the layout itself is untouched
+  if (LV.on && !monitorsDirty()) { render(); return; } // only the scene's framing changed
   await api("/api/layout/save", { layout: S.view, placements: plain(S.cur) });
   S.saved = clone(S.cur);
   for (const k in S.saved) delete S.saved[k].unplaced;
@@ -1126,15 +1143,15 @@ function initLibrary() {
     if (!el) return;
     const im = S.lib[+el.dataset.i];
     const act = el.dataset.act || "show";
-    if (act === "show") { S.img = im.path; switchTab("layout"); render(); toast("Showing " + im.name + ". Save & apply to set it."); }
+    if (act === "show") { S.img = im.path; LV.preview = "image"; await liveSyncMode(); switchTab("layout"); render(); toast("Showing " + im.name + ". Save & apply to set it."); }
     if (act === "apply") {
       try {
         el.disabled = true;
         const mode = $("#libMode").value;
         const res = await api("/api/apply", { images: [im.path], mode });
-        S.img = null;
+        S.img = null; LV.preview = null;
         toast(`Applied ${im.name} in ${res.totalMs} ms`);
-        await refresh(); loadLibrary();
+        await refresh(); await liveChanged(); loadLibrary();
       } catch (e2) { fail(e2); } finally { el.disabled = false; }
     }
   });
@@ -1450,7 +1467,7 @@ function listen() {
       if (what === "proposal") { const r = await api("/api/align"); if (r.proposal) { switchTab("layout"); showProposal(r.proposal); toast("A photo calibration result is ready"); } }
       if (["layout", "config", "monitors", "wallpaper"].includes(what) && !S.dragging && !isDirty()) await loadLayout();
       if (["library", "wallpaper"].includes(what) && $("#tab-library").classList.contains("active")) loadLibrary();
-      if (what === "live") liveChanged();
+      if (what === "live" || what === "wallpaper") await liveChanged(); // an applied image turns the animation off
       if (what === "config" && $("#tab-settings").classList.contains("active")) loadSettingsExtra();
       else render();
     } catch { /* app restarting */ }
@@ -1468,5 +1485,5 @@ $$("nav button").forEach((b) => b.addEventListener("click", () => switchTab(b.da
 try { $("#chkPersp").checked = localStorage.getItem("spanwall.persp") !== "0"; } catch (e) { /* default on */ }
 $("#chkPersp").addEventListener("change", (e) => { try { localStorage.setItem("spanwall.persp", e.target.checked ? "1" : "0"); } catch (err) { /* ignore */ } render(); });
 initCanvas(); initToolbar(); initWelcome(); initPhoto(); initLibrary(); initWallhaven(); initDesktops(); initSettings(); initSettingsExtra(); initSettingsNew();
-refresh().then(showWelcomeIfNeeded).catch(fail);
+refresh().then(showWelcomeIfNeeded).then(() => liveChanged()).catch(fail); // live-ui.js loads after this file
 listen();

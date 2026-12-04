@@ -49,7 +49,6 @@ const (
 	menuFavorite
 	menuBan
 	menuFixMonitors
-	menuLive
 	menuQuit
 )
 
@@ -113,18 +112,16 @@ func (s *Server) restartTray() {
 }
 
 func (s *Server) trayMenu() []tray.Item {
-	on, liveOn := false, false
+	on := false
 	if v, err := s.session(func(sess *app.Session) (any, error) { return sess.Cfg.Slideshow.Enabled, nil }); err == nil {
 		on = v.(bool)
 	}
-	liveOn = s.liveOn()
 	return []tray.Item{
 		{ID: menuOpen, Label: "Open Spanwall", Default: true},
 		{Separator: true},
 		{ID: menuNext, Label: "Next wallpaper"},
 		{ID: menuPrev, Label: "Previous wallpaper"},
 		{ID: menuSlideshow, Label: "Slideshow", Checked: on},
-		{ID: menuLive, Label: "Animated wallpaper", Checked: liveOn},
 		{ID: menuIdentify, Label: "Identify monitors"},
 		{ID: menuFixMonitors, Label: "Fix monitors (restarts Explorer)"},
 		{Separator: true},
@@ -163,8 +160,6 @@ func (s *Server) trayAction(id int) {
 				s.notify("Monitors fixed", fmt.Sprintf("Explorer sees all %v monitors again", res["windowsShows"]), false)
 			}
 		}()
-	case menuLive:
-		go s.toggleLive()
 	case menuQuit:
 		s.stop()
 	}

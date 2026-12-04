@@ -1,20 +1,20 @@
-// Live (animated ASCII) wallpaper in the editor. "Live" in the Layout tab's
-// dropdown is the layout editor with the monitors locked: the scene's whole
-// canvas runs behind them (#liveBg, the page in editor mode), framed with the
-// image tools, and framing changes show on the desktop as you drag. The side
+// Live (animated ASCII) wallpaper in the editor. The Layout tab follows what
+// is on the desktop: with a live wallpaper on, it is the layout editor with
+// the scene's whole canvas running behind the monitors (#liveBg, the page in
+// editor mode), framed with the image tools ("Move scene" off moves the
+// monitors instead); framing changes show on the desktop as you drag. The side
 // panel has the scene's details, its settings, its look (colour theme,
 // character set), day and night scenes, and a snapshot picker. The Library
-// has a Live wallpapers folder.
-const LIVE_VALUE = "__live";
+// has Live wallpapers and Live favourites folders.
 const LV = { st: null, scenes: [], on: false, code: null, snapQ: [], snapping: null, moveWas: false,
-  schema: {}, vals: {}, err: {}, bgKey: "", viewPending: false, pushTimer: 0, saveTimer: 0, lastPush: "" };
+  schema: {}, vals: {}, err: {}, bgKey: "", viewPending: false, pushTimer: 0, saveTimer: 0, lastPush: "",
+  preview: null, wasEnabled: null }; // preview: "live" or "image" shown in the editor instead of what is on the desktop
 
 const THEME_NAMES = [["", "Scene's own colours"], ["phosphor", "Green phosphor"], ["amber", "Amber"], ["ice", "Ice"], ["mono", "Mono"],
   ["synthwave", "Synthwave"], ["ocean", "Ocean"], ["blood", "Blood"], ["custom", "Custom…"]];
 const CHARSET_NAMES = [["", "Scene's own characters"], ["ascii", "ASCII"], ["blocks", "Blocks ░▒▓█"], ["braille", "Braille ⣿"],
   ["katakana", "Katakana ｱ"], ["binary", "Binary 01"], ["dots", "Dots ·•●"], ["lines", "Lines ─┼╬"]];
 
-const liveOption = () => `<option value="${LIVE_VALUE}" ${LV.on ? "selected" : ""}>Live</option>`;
 const liveScene = (name) => LV.scenes.find((s) => s.name === name) || null;
 const liveCur = () => (LV.st ? liveScene(LV.st.scene) : null);
 const bgFrame = () => $("#liveBg");
@@ -22,7 +22,18 @@ const tellBg = (msg) => { const f = bgFrame(); if (f && f.contentWindow) f.conte
 
 async function liveLoadScenes() {
   try { LV.st = await api("/api/live"); LV.scenes = LV.st.scenes || []; } catch (e) { LV.scenes = []; }
+  // the desktop switched between a live and a still wallpaper: drop any preview
+  if (LV.st && LV.st.enabled !== LV.wasEnabled) { LV.wasEnabled = LV.st.enabled; LV.preview = null; }
   return LV.st;
+}
+
+// The Layout tab shows what is on the desktop (a live scene or an image),
+// unless the Library asked to preview the other kind.
+async function liveSyncMode() {
+  if (!LV.st) return;
+  const want = LV.preview ? LV.preview === "live" : !!LV.st.enabled;
+  if (want === LV.on) return;
+  if (want) await liveEnter(); else liveLeave();
 }
 
 // ---- the Live view ---------------------------------------------------------------------
@@ -103,14 +114,13 @@ function livePushFrame() {
 
 async function liveEnter() {
   LV.on = true;
-  try { localStorage.setItem("spanwall.liveView", "1"); } catch (e) { /* ignore */ }
   $("#tab-layout").classList.add("live-mode");
   LV.moveWas = S.moveImg;
   S.moveImg = true; // the monitors are locked; dragging moves the scene
   $("#canvas").classList.add("moving-img");
-  $("#layoutSelect").value = LIVE_VALUE;
+  $("#btnMoveImg").classList.add("on");
+  $("#btnMoveImg").textContent = "Move scene";
   $("#btnResetImg").textContent = "Reset framing";
-  await liveLoadScenes();
   // The animation follows the active layout, so frame against that one.
   if (S.status && S.view !== S.status.activeLayout && !isDirty()) { S.view = S.status.activeLayout; S.cur = {}; await loadLayout(); }
   liveRefresh();
@@ -121,16 +131,16 @@ function liveLeave() {
   const f = S.frames["live:" + (LV.st && LV.st.scene)], saved = f && S.framesSaved["live:" + f.scene];
   if (f && saved && frameDiff(f, saved)) { Object.assign(f, saved); livePushFrame(); }
   LV.on = false;
-  try { localStorage.removeItem("spanwall.liveView"); } catch (e) { /* ignore */ }
   $("#tab-layout").classList.remove("live-mode");
   $("#liveCode").classList.add("hidden");
   liveForgetFrames();
   S.moveImg = LV.moveWas;
   $("#canvas").classList.toggle("moving-img", S.moveImg);
+  $("#btnMoveImg").classList.toggle("on", S.moveImg);
+  $("#btnMoveImg").textContent = "Move image";
   $("#btnResetImg").textContent = "Reset image";
   liveSetBg("");
   LV.fitFor = null;
-  $("#layoutSelect").value = S.view;
   fit(); render();
 }
 
@@ -143,9 +153,6 @@ function liveTab(active) {
 function liveRefresh() {
   const st = LV.st;
   if (!st) return;
-  const tg = $("#liveToggle");
-  tg.textContent = "Animated wallpaper: " + (st.enabled ? (st.running ? "on" : "starting…") : "off");
-  tg.classList.toggle("on", st.enabled);
   $("#liveFps").value = String(st.fps || 0);
   $("#liveChar").value = st.charMM || "";
   $("#liveChar").placeholder = "auto";
@@ -159,6 +166,7 @@ async function liveSet(body, msg) {
   await api("/api/live", body);
   if (msg) toast(msg);
   await liveLoadScenes();
+  await liveSyncMode();
   liveRefresh();
   liveRefreshLib();
 }
@@ -242,7 +250,7 @@ function liveRenderSide() {
   const fr = f ? imgRect(bbox(), f) : null;
   const p = st.page, err = LV.err[st.scene] || (on && p && p.error ? { message: p.error, line: p.line } : null);
   const kv = [
-    ["Desktop", on ? "showing this scene" : st.enabled ? "starting…" : "animation off"],
+    ["Desktop", on ? "showing this scene" : st.enabled ? "starting…" : "preview: an image is on the desktop"],
     ["Frame rate", `${fps} fps` + (st.fps ? ` (scene's own ${s.fps || 30})` : " (scene's own)")],
     ["Characters", `${(ch * rel).toFixed(1)} mm tall on screen` + (Math.abs(rel - 1) > 0.005 ? ` (${ch} mm at 1:1)` : "")],
     f ? ["Canvas", `${Math.round(f.w)} × ${Math.round(f.h)} mm, ${(f.w / Math.max(1, bbox().w)).toFixed(1)}× your monitors`] : null,
@@ -256,7 +264,7 @@ function liveRenderSide() {
     <div class="kv">${kv.map(([k, v]) => `<span>${esc(k)}</span><span>${esc(v)}</span>`).join("")}</div>
     <div class="row rate"><button data-lrate="fav" data-n="${esc(s.name)}" class="${s.rating === "fav" ? "on" : ""}" title="Comes up more often in the live slideshow">★ Favourite</button>
       <button data-lrate="ban" data-n="${esc(s.name)}" class="${s.rating === "ban" ? "on" : ""}" title="Never shown by the live slideshow">Ban</button></div>
-    <div class="row"><button data-lside="edit">Edit code</button><button data-lside="dup" title="Copy this scene under a new name to make it your own">Duplicate</button>${s.user ? `<button data-lside="del" class="danger" title="${s.builtin ? "Remove your edit and go back to the built-in scene" : "Delete this scene"}">${s.builtin ? "Revert" : "Delete"}</button>` : ""}${on ? "" : `<button data-lside="show" class="primary">Show on desktop</button>`}</div>
+    <div class="row"><button data-lside="edit">Edit code</button><button data-lside="dup" title="Copy this scene under a new name to make it your own">Duplicate</button>${s.user ? `<button data-lside="del" class="danger" title="${s.builtin ? "Remove your edit and go back to the built-in scene" : "Delete this scene"}">${s.builtin ? "Revert" : "Delete"}</button>` : ""}${st.enabled ? "" : `<button data-lside="show" class="primary">Show on desktop</button>`}</div>
     <div class="note">Drag the scene to move it, drag a corner or scroll to zoom, the curved arrows or [ ] to turn, H and V to mirror; the desktop follows as you drag. Save &amp; apply to keep it.</div>`;
   const setKey = st.scene + JSON.stringify(LV.schema[st.scene] || null) + (liveValues(st.scene)._theme || "");
   const sets = $("#liveSettings");
@@ -438,11 +446,11 @@ addEventListener("message", (e) => {
 // Server-sent "live" event: something about the animation changed.
 async function liveChanged() {
   await liveLoadScenes();
+  await liveSyncMode();
   if (LV.on) liveRefresh();
   liveRefreshLib();
 }
 
-$("#liveToggle").addEventListener("click", () => liveSet({ enabled: !(LV.st && LV.st.enabled) }).catch(fail));
 $("#liveSave").addEventListener("click", () => { liveForgetFrames(); liveSet({ fps: +$("#liveFps").value, charMM: +$("#liveChar").value || 0 }, "Set").catch(fail); });
 
 // ---- the Live wallpapers folder in the Library ----------------------------------------
@@ -515,13 +523,16 @@ $("#libGrid").addEventListener("click", async (e) => {
   const name = b.dataset.n, s = liveScene(name) || { title: name };
   try {
     if (b.dataset.lrate) await liveRate(name, b.dataset.lrate);
-    else if (b.dataset.lact === "apply") await liveSet({ scene: name, enabled: true }, `Showing ${s.title}`);
+    else if (b.dataset.lact === "apply") { LV.preview = null; await liveSet({ scene: name, enabled: true }, `Showing ${s.title}`); }
     else if (b.dataset.lact === "dup") await liveDuplicate(name);
     else if (b.dataset.lact === "del") await liveDelete(name);
     else {
       if (name !== (LV.st && LV.st.scene)) await api("/api/live", { scene: name });
+      await liveLoadScenes();
+      LV.preview = LV.st.enabled ? null : "live"; // an image is on the desktop: preview the scene
       switchTab("layout");
-      await liveEnter();
+      await liveSyncMode();
+      liveRefresh();
       if (b.dataset.lact === "edit") await liveOpenCode(name);
     }
   } catch (err) { fail(err); }
@@ -541,4 +552,4 @@ async function liveMake() {
   } catch (e) { fail(e); }
 }
 
-try { if (localStorage.getItem("spanwall.liveView") === "1") setTimeout(() => liveEnter().catch(() => {}), 0); } catch (e) { /* ignore */ }
+try { localStorage.removeItem("spanwall.liveView"); } catch (e) { /* ignore */ } // the old "Live" dropdown entry

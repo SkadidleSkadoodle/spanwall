@@ -882,13 +882,3 @@ func (s *Server) liveOn() bool {
 	defer s.live.mu.Unlock()
 	return s.live.want
 }
-
-// toggleLive is for the tray.
-func (s *Server) toggleLive() {
-	s.session(func(sess *app.Session) (any, error) {
-		sess.Cfg.Live.Enabled = !sess.Cfg.Live.Enabled
-		return nil, sess.Save()
-	})
-	s.liveSync()
-	s.events.publish("live")
-}

@@ -29,7 +29,6 @@
       </label>
       <span class="sep keep-live"></span>
       <span id="liveTools" class="live-tools">
-        <button id="liveToggle" class="toggle">Animated wallpaper: off</button>
         <label class="field">Frame rate <select id="liveFps">
           <option value="0">scene's own</option><option value="10">10 fps</option><option value="15">15 fps</option>
           <option value="20">20 fps</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
@@ -42,7 +41,7 @@
       <label class="check"><input type="checkbox" id="chkSnap" checked> Snap</label>
       <label class="check"><input type="checkbox" id="chkWallpaper" checked> Show wallpaper</label>
       <label class="check" title="On: monitors are drawn angled and sized as the photo calibration saw them from your seat. Off: plain upright rectangles. Only changes the editor's drawing, not the wallpaper."><input type="checkbox" id="chkPersp" checked> As seen from my seat</label>
-      <button id="btnMoveImg" class="toggle" title="Drag to move the wallpaper behind the monitors; drag a corner or scroll to resize">Move image</button>
+      <button id="btnMoveImg" class="toggle keep-live" title="Drag to move the wallpaper behind the monitors; drag a corner or scroll to resize">Move image</button>
       <span class="rotgroup keep-live"><button id="btnRotL" title="Rotate 90° anticlockwise">⟲</button><button id="btnRotR" title="Rotate 90° clockwise">⟳</button></span>
       <label class="field keep-live" title="Rotation in degrees, clockwise. Drag a curved arrow beside the image, or use [ and ] (Shift: 15°, Alt: 0.1°). H and V mirror the image."><input id="inpRot" type="number" step="1" style="width:66px">°</label>
       <button id="btnAutoImg" title="Let smart framing place this image again (forgets your own framing of it)">Auto frame</button>

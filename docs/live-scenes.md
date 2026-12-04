@@ -6,13 +6,13 @@ as still wallpapers, so characters are the same physical size everywhere and lin
 bezels. It pauses itself when windows cover the monitors, when the PC is locked and when the
 displays are off.
 
-In the editor, pick **Live** in the Layout tab's layout dropdown. The scene's canvas (1.5 times
-the size of your monitors) sits behind the monitors like a spanned image: drag it, zoom it,
-turn and mirror it, then Save & apply. The side panel shows a live preview, the scene's
+Apply a scene from **Library > Live wallpapers** and the Layout tab follows: the scene's canvas
+(1.5 times the size of your monitors) sits behind the monitors like a spanned image: drag it,
+zoom it, turn and mirror it, then Save & apply (turn off Move scene to move the monitors). The side panel shows a live preview, the scene's
 details, and snapshots of every scene to switch between. Every scene is also in **Library > Live wallpapers**, with a
 snapshot, favourites and bans; choose the **Live wallpapers** album to let the slideshow
-shuffle scenes. The tray ("Animated wallpaper") and Claude (`sw_live`) can turn it on too.
-Choosing a still wallpaper turns it off.
+shuffle scenes (or **Live favourites** for the starred ones). Claude (`sw_live`) can switch
+scenes too. Choosing a still wallpaper turns the animation off; there is no separate switch.
 
 ## Making your own
 

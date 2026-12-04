@@ -126,15 +126,18 @@ Linux).
     write; convert GIF/image/video via ffmpeg). Overlays hide it, layout and monitor changes
     reload it, applying a still wallpaper (apply, next/previous, Wallhaven apply) turns it
     off, the slideshow and day/night schedule pause while it is on. Active scene files are
-    polled every 2 s for hot reload. Tray item "Animated wallpaper".
+    polled every 2 s for hot reload. No on/off switch in the UI or tray: applying a scene turns
+    it on, applying an image turns it off.
   - Scene canvas ("world"): `Desk.Box` is the union of the monitors' layout rectangles (as the
     editor draws them) and `Desk.World` = Box x `live.WorldScale` (1.5). Scenes fill a grid over
     the world in world mm; `Config.Live.Frames[scene]` places it exactly like an image's Frame
     (cover Box, zoom, dx/dy, flips, rotate), default zoom 1.5 = 1:1. The page's `makeFrame`
     turns that into an affine desk->world map (shader uniforms uA, uT); the mask and
     `g.monitors` boxes are computed in world terms. `/api/live/frame` GET/POST.
-  - Editor: "Live" is an entry of the Layout tab's layout dropdown (`live-ui.js`, `live-mode`
-    class trims the toolbar). It is the normal SVG layout editor with the monitors locked and
+  - Editor: the Layout tab follows the desktop (`liveSyncMode`): live mode while a scene is on,
+    image mode otherwise; Library "Show in editor" or opening a scene previews the other kind
+    (`LV.preview`) until the desktop changes. Live mode (`live-ui.js`, `live-mode` class trims the
+    toolbar) is the normal SVG layout editor with "Move scene" on (off drags monitors) and
     the scene's canvas as the image (a `?snapshot=1&world=1` PNG, `<name>.world.png`, version
     includes charMM), framed with the image tools and saved per scene; the side panel shows a
     small live preview, the scene's details and a snapshot picker. Saved layouts are untouched. Library has a built-in "Live wallpapers" tab: snapshot cards (made by the editor,
