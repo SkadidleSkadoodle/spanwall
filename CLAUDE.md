@@ -139,8 +139,10 @@ Linux).
     includes charMM), framed with the image tools and saved per scene; the side panel shows a
     small live preview, the scene's details and a snapshot picker. Saved layouts are untouched. Library has a built-in "Live wallpapers" tab: snapshot cards (made by the editor,
     `cache\live-thumbs\<name>.png` + `.ver` = scene version), fav/ban as `live:<name>` in
-    `Config.Ratings`, Apply, Edit code. Slideshow album "live" steps scenes (`liveStep`,
-    PickSlides with fav weight 3); history is cleared when switching to or from it. MCP: sw_live,
+    `Config.Ratings`, Apply, Edit code; a "Live favourites" tab lists the starred ones (the plain
+    Favourites tab is images only). Slideshow album "live" steps scenes (`liveStep`,
+    PickSlides with fav weight 3), "livefav" only the starred ones (`liveSource`); history is cleared
+    when switching between image and live albums. MCP: sw_live,
     sw_live_scene, sw_live_convert.
   - `tools/livedev`: serves the page with a made-up desk (any OS) to work on scenes.
   - Measured on the owner's 3 monitors (22 threads), uncovered, whole grid redrawn each frame:
@@ -168,6 +170,8 @@ Linux).
 - Never depend on the Windows desktop arrangement for wallpaper placement. It is shown for information only.
 - Anything that changes the user's wallpaper for a test must save and restore it (`saveWallpaper` / `restoreWallpaper`).
 - No personal paths, keys, photos or setup notes in the repo. Runtime data lives in `%USERPROFILE%\.spanwall`; test photos go in `local\`, personal notes in CLAUDE.local.md (both ignored).
+- Win32 callbacks (`syscall/windows.NewCallback`) are created once per process (package vars), never per call:
+  slots are never freed and the 2000 cap crashes the process (`fatal error: too many callback functions`).
 - Before committing: `go vet ./...`, `go test ./...`, and for Windows code `GOOS=windows go vet ./...`.
 
 ## Findings from the phase 1 spike (Nov 2026, Windows 11 25H2, build 26200)

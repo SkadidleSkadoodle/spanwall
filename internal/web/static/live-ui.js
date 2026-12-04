@@ -160,7 +160,7 @@ async function liveSet(body, msg) {
   if (msg) toast(msg);
   await liveLoadScenes();
   liveRefresh();
-  if (S.libTab === "live" && $("#tab-library").classList.contains("active")) liveRenderCards();
+  liveRefreshLib();
 }
 
 async function livePick(name) {
@@ -354,7 +354,7 @@ async function liveRate(name, r) {
   toast(rating === "fav" ? `${s.title} is a favourite` : rating === "ban" ? `${s.title} won't show in the slideshow` : `${s.title}: rating cleared`);
   await liveLoadScenes();
   if (LV.on) render();
-  if (S.libTab === "live" && $("#tab-library").classList.contains("active")) liveRenderCards();
+  liveRefreshLib();
 }
 
 async function liveDuplicate(name) {
@@ -364,7 +364,7 @@ async function liveDuplicate(name) {
   toast(`Made ${r.scene}: it's yours to edit`);
   liveForgetFrames();
   await liveLoadScenes(); liveRefresh();
-  if (S.libTab === "live" && $("#tab-library").classList.contains("active")) liveRenderCards();
+  liveRefreshLib();
   return r.scene;
 }
 
@@ -377,7 +377,7 @@ async function liveDelete(name) {
   delete LV.vals[name]; delete LV.schema[name]; delete LV.err[name];
   liveForgetFrames();
   await liveLoadScenes(); liveRefresh();
-  if (S.libTab === "live" && $("#tab-library").classList.contains("active")) liveRenderCards();
+  liveRefreshLib();
 }
 
 // ---- code editor --------------------------------------------------------------------------
@@ -439,7 +439,7 @@ addEventListener("message", (e) => {
 async function liveChanged() {
   await liveLoadScenes();
   if (LV.on) liveRefresh();
-  if (S.libTab === "live" && $("#tab-library").classList.contains("active")) liveRenderCards();
+  liveRefreshLib();
 }
 
 $("#liveToggle").addEventListener("click", () => liveSet({ enabled: !(LV.st && LV.st.enabled) }).catch(fail));
@@ -447,9 +447,17 @@ $("#liveSave").addEventListener("click", () => { liveForgetFrames(); liveSet({ f
 
 // ---- the Live wallpapers folder in the Library ----------------------------------------
 
-function liveRenderCards() {
+// The Library's live pages (Live wallpapers, Live favourites) redraw, with their tab counts.
+function liveRefreshLib() {
+  if ((S.libTab === "live" || S.libTab === "livefav") && $("#tab-library").classList.contains("active")) renderLibrary();
+  else if ($("#tab-library").classList.contains("active")) renderLibTabs();
+}
+
+// All scenes, or only the starred ones (Live favourites).
+function liveRenderCards(favOnly) {
+  const scenes = favOnly ? LV.scenes.filter((s) => s.rating === "fav") : LV.scenes;
   const st = LV.st || {};
-  const cards = LV.scenes.map((s) => {
+  const cards = scenes.map((s) => {
     const cur = st.enabled && s.name === st.scene;
     const img = s.thumb ? `<img src="/api/live/thumb?name=${encodeURIComponent(s.name)}&v=${encodeURIComponent(s.version)}" data-lact="view" data-n="${esc(s.name)}" title="Open in the Live view">`
       : `<div class="pending">making a snapshot…</div>`;
@@ -464,8 +472,9 @@ function liveRenderCards() {
       <div class="acts"><button data-lact="edit" data-n="${esc(s.name)}">Edit code</button><button data-lact="apply" data-n="${esc(s.name)}" class="primary">${cur ? "On screen" : "Apply"}</button></div>
     </div>`;
   }).join("");
-  $("#libGrid").innerHTML = cards ? cards + `<div class="fill"></div>` : `<p class="muted" style="padding:18px">No live wallpapers yet.</p>`;
-  for (const s of LV.scenes) if (!s.thumb) liveSnap(s.name);
+  const empty = favOnly ? "No live favourites yet: press ★ on a live wallpaper." : "No live wallpapers yet.";
+  $("#libGrid").innerHTML = cards ? cards + `<div class="fill"></div>` : `<p class="muted" style="padding:18px">${empty}</p>`;
+  for (const s of scenes) if (!s.thumb) liveSnap(s.name);
 }
 
 // Snapshots: a scene is drawn for a moment in a hidden frame, which saves a
@@ -495,7 +504,7 @@ async function liveSnapDone(name, ok) {
   if (ok) {
     await liveLoadScenes();
     if (LV.on) render();
-    if (S.libTab === "live" && $("#tab-library").classList.contains("active")) liveRenderCards();
+    liveRefreshLib();
   }
   liveSnapNext();
 }

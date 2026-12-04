@@ -315,7 +315,7 @@ func (s *Server) liveInfo(sess *app.Session) map[string]any {
 	}
 	out := map[string]any{"enabled": l.Enabled, "scene": l.SceneName(), "fps": l.FPS, "charMM": l.CharMM, "font": l.Font,
 		"running": running, "pid": pid, "scenes": scenes, "scenesDir": scenesDir(), "lastLog": lastLog,
-		"album": sess.Cfg.Slideshow.Source == "live", "params": l.Params, "schedule": l.Schedule, "period": modePeriod(sess.Cfg, time.Now()),
+		"album": liveSource(sess.Cfg.Slideshow.Source), "params": l.Params, "schedule": l.Schedule, "period": modePeriod(sess.Cfg, time.Now()),
 		"periodMode": scheduleMode(sess.Cfg)}
 	if rep != nil && time.Since(at) < time.Minute {
 		out["page"] = rep

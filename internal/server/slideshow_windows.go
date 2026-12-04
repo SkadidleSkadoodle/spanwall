@@ -211,6 +211,8 @@ func (s *Server) setSlideshow(w http.ResponseWriter, r *http.Request) {
 				src = "fav"
 			case strings.EqualFold(src, "live") || strings.EqualFold(src, "live wallpapers"):
 				src = "live"
+			case strings.EqualFold(src, "livefav") || strings.EqualFold(src, "live favourites") || strings.EqualFold(src, "live favorites"):
+				src = "livefav"
 			default:
 				i := sess.Cfg.FolderIndex(src)
 				if i < 0 {
@@ -218,7 +220,7 @@ func (s *Server) setSlideshow(w http.ResponseWriter, r *http.Request) {
 				}
 				src = sess.Cfg.Folders[i].Name
 			}
-			if (src == "live") != (ss.Source == "live") {
+			if liveSource(src) != liveSource(ss.Source) {
 				ss.History = nil // scene names and image names don't mix
 			}
 			ss.Source = src

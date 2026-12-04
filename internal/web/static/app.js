@@ -867,22 +867,22 @@ const inFolder = (im, name) => (im.folders || []).some((f) => f.toLowerCase() ==
 
 function renderLibTabs() {
   const tab = S.libTab;
-  if (!["all", "fav", "ban", "live"].includes(tab) && !S.folders.some((f) => f.name.toLowerCase() === tab.toLowerCase())) S.libTab = "all";
+  if (!["all", "fav", "ban", "live", "livefav"].includes(tab) && !S.folders.some((f) => f.name.toLowerCase() === tab.toLowerCase())) S.libTab = "all";
   const n = (pred) => S.lib.filter(pred).length;
-  const tabs = [["all", "All wallpapers", S.lib.length], ["fav", "Favourites", n((im) => im.rating === "fav")], ["live", "Live wallpapers", LV.scenes.length]]
+  const tabs = [["all", "All wallpapers", S.lib.length], ["fav", "Favourites", n((im) => im.rating === "fav")], ["live", "Live wallpapers", LV.scenes.length], ["livefav", "Live favourites", LV.scenes.filter((sc) => sc.rating === "fav").length]]
     .concat(S.folders.map((f) => [f.name, f.name, f.count]));
   const bans = n((im) => im.rating === "ban");
   if (bans) tabs.push(["ban", "Banned", bans]);
   const cur = S.folders.find((f) => f.name.toLowerCase() === S.libTab.toLowerCase());
   $("#libTabs").innerHTML = tabs.map(([k, label, c]) => `<button data-libtab="${esc(k)}" class="${k.toLowerCase() === S.libTab.toLowerCase() ? "active" : ""}">${esc(label)}<span class="n">${c}</span></button>`).join("") +
     `<button class="new" data-libnew="1" title="Make a folder; a wallpaper can be in several">+ New folder</button>` +
-    (S.libTab === "live" ? `<span class="tools"><button data-livemake="1" title="Turn a GIF, video or picture into ASCII art">+ From a GIF, video or picture</button></span>` : "") +
+    (S.libTab === "live" || S.libTab === "livefav" ? `<span class="tools"><button data-livemake="1" title="Turn a GIF, video or picture into ASCII art">+ From a GIF, video or picture</button></span>` : "") +
     (cur && !cur.builtin ? `<span class="tools"><button data-libren="1">Rename</button><button data-libdel="1" class="danger">Delete folder</button></span>` : "");
 }
 
 function renderLibrary() {
   renderLibTabs();
-  if (S.libTab === "live") { liveRenderCards(); return; }
+  if (S.libTab === "live" || S.libTab === "livefav") { liveRenderCards(S.libTab === "livefav"); return; }
   const cur = wallpaperPath();
   const t = S.libTab;
   const keep = (im) => t === "all" || (t === "fav" ? im.rating === "fav" : t === "ban" ? im.rating === "ban" : inFolder(im, t));
@@ -947,7 +947,7 @@ function showSlideshow() {
   b.classList.toggle("on", ss.enabled);
   b.textContent = ss.enabled ? "❚❚ Pause" : "▶ Play";
   // Album: all, favourites, then every folder (new ones appear here).
-  const opts = [["", "All wallpapers"], ["fav", "Favourites"], ["live", "Live wallpapers"]].concat(S.folders.map((f) => [f.name, f.name]));
+  const opts = [["", "All wallpapers"], ["fav", "Favourites"], ["live", "Live wallpapers"], ["livefav", "Live favourites"]].concat(S.folders.map((f) => [f.name, f.name]));
   if (ss.source && !opts.some((o) => o[0] === ss.source)) opts.push([ss.source, ss.source]);
   const html = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
   if ($("#slideSource").dataset.html !== html) { $("#slideSource").innerHTML = html; $("#slideSource").dataset.html = html; }

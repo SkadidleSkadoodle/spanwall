@@ -22,13 +22,17 @@ import (
 
 // Live scenes in the library: ratings (fav, ban) under "live:<name>" in the
 // config's ratings, snapshot pictures made by the editor, and the "live"
-// slideshow album, which steps through scenes instead of still images.
+// and "livefav" slideshow albums, which step through scenes instead of still
+// images (every scene, or only the starred ones).
 
 func liveKey(name string) string { return "live:" + name }
 
+// liveSource reports whether a slideshow album plays live scenes.
+func liveSource(src string) bool { return src == "live" || src == "livefav" }
+
 // liveAlbum reports whether the slideshow plays live scenes.
 func (s *Server) liveAlbum() bool {
-	v, _ := s.session(func(sess *app.Session) (any, error) { return sess.Cfg.Slideshow.Source == "live", nil })
+	v, _ := s.session(func(sess *app.Session) (any, error) { return liveSource(sess.Cfg.Slideshow.Source), nil })
 	on, _ := v.(bool)
 	return on
 }
@@ -37,11 +41,16 @@ func (s *Server) liveAlbum() bool {
 func (s *Server) liveStep(back bool) (any, error) {
 	v, err := s.session(func(sess *app.Session) (any, error) {
 		ss := sess.Cfg.Slideshow
+		favOnly := ss.Source == "livefav"
 		var names []string
 		weights := map[string]float64{}
 		for _, si := range live.List(web.FS(), scenesDir()) {
+			rating := sess.Cfg.Ratings[liveKey(si.Name)]
+			if favOnly && rating != "fav" {
+				continue
+			}
 			names = append(names, si.Name)
-			switch sess.Cfg.Ratings[liveKey(si.Name)] {
+			switch rating {
 			case "ban":
 				weights[si.Name] = 0
 			case "fav":
@@ -49,6 +58,9 @@ func (s *Server) liveStep(back bool) (any, error) {
 			default:
 				weights[si.Name] = 1
 			}
+		}
+		if favOnly && len(names) == 0 && !back {
+			return nil, errors.New("the Live favourites album has nothing to show yet: star a live wallpaper")
 		}
 		if !back && len(ss.History) == 0 && sess.Cfg.Live.Enabled {
 			ss.History = [][]string{{sess.Cfg.Live.SceneName()}}
